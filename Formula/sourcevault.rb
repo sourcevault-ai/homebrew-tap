@@ -2,10 +2,10 @@ class Sourcevault < Formula
   desc "Private, local code memory for AI - cited semantic code search"
   # The source repo is private; this tap hosts the release tarballs.
   homepage "https://github.com/sourcevault-ai/homebrew-tap"
-  url "https://github.com/sourcevault-ai/homebrew-tap/releases/download/v1.70.1/sourcevault-v1.70.1.tar.gz"
+  url "https://github.com/sourcevault-ai/homebrew-tap/releases/download/v1.71.0/sourcevault-v1.71.0.tar.gz"
   # From the release asset's .tar.gz.sha256 sidecar (published by the
   # private source repo's release workflow).
-  sha256 "474d1d5f2f4fff407b4ad6825a45035e5f0f4a866f2bce37308c6dc01df50f71"
+  sha256 "a647958371c34e0c24998a8fdd001d9061f0b173df8d84469375050c2819007f"
   license :cannot_represent
 
   depends_on "node@24"
