@@ -42,33 +42,21 @@ class Sourcevault < Formula
       export REPO_ROOT="${REPO_ROOT:-#{var}/sourcevault/repos}"
       exec "#{formula_opt_bin("node@24")}/node" "#{libexec}/bin/sourcevault.js" "$@"
     EOS
-  end
 
-  def post_install
-    (var/"sourcevault/state").mkpath
-    (var/"sourcevault/repos").mkpath
-
-    # Upgrades delete the old keg while a running service keeps executing
-    # from it (every file lookup ENOENTs until a manual restart). Kick the
-    # service so it comes back on the keg just installed. kickstart -k is a
-    # quiet no-op when the service isn't loaded, and this runs BEFORE the
-    # config early-return below — that return fires on every upgrade.
-    # Homebrew 6 labels services `sh.brew.<name>`; older Homebrew used
-    # `homebrew.mxcl.<name>`. Kick whichever is loaded (both calls are quiet
-    # no-ops for a label that is not), or the upgrade leaves the previous
-    # version serving from a keg that no longer exists.
-    %w[sh.brew.sourcevault homebrew.mxcl.sourcevault].each do |label|
-      quiet_system "launchctl", "kickstart", "-k", "gui/#{Process.uid}/#{label}"
-    end
-
-    # Generate config + secrets once; never overwritten on upgrade/reinstall.
-    env_file = etc/"sourcevault/sourcevault.env"
-    return if env_file.exist?
-
-    require "securerandom"
-    (etc/"sourcevault").mkpath
-    env_file.write <<~EOS
-      # SourceVault configuration — sourced by the `sourcevault` launcher.
+    # Writes the config and its secrets on a fresh install; a no-op when the
+    # file exists, so upgrades and reinstalls never overwrite it. It is a
+    # script because `post_install_steps` is declarative and runs no Ruby.
+    (libexec/"brew-init-env").write <<~EOS
+      #!/bin/bash
+      set -euo pipefail
+      umask 077
+      ENV_DIR="#{etc}/sourcevault"
+      ENV_FILE="$ENV_DIR/sourcevault.env"
+      [ -e "$ENV_FILE" ] && exit 0
+      secret() { od -An -tx1 -N32 /dev/urandom | tr -d ' \\n'; }
+      mkdir -p "$ENV_DIR"
+      cat > "$ENV_FILE.tmp" <<ENV
+      # SourceVault configuration — sourced by the sourcevault launcher.
       # Secrets were generated at install time; rotate the dashboard token
       # from Settings -> Security in the dashboard.
       HOST=127.0.0.1
@@ -91,10 +79,38 @@ class Sourcevault < Formula
       # continues past the trial and raises or removes the cap.
       SOURCEVAULT_DEFAULT_MAX_REPOS=1
 
-      CODE_SEARCH_HMAC_SECRET=#{SecureRandom.hex(32)}
-      DASHBOARD_TOKEN=#{SecureRandom.hex(32)}
+      CODE_SEARCH_HMAC_SECRET=$(secret)
+      DASHBOARD_TOKEN=$(secret)
+      ENV
+      mv "$ENV_FILE.tmp" "$ENV_FILE"
     EOS
-    env_file.chmod 0600
+    (libexec/"brew-init-env").chmod 0755
+  end
+
+  post_install_steps do
+    mkdir_p "sourcevault/state", base: :var
+    mkdir_p "sourcevault/repos", base: :var
+
+    # Upgrades delete the old keg while a running service keeps executing
+    # from it (every file lookup ENOENTs until a manual restart). Kick the
+    # service so it comes back on the keg just installed. kickstart -k fails
+    # quietly when the service isn't loaded.
+    # Homebrew 6 labels services `sh.brew.<name>`; older Homebrew used
+    # `homebrew.mxcl.<name>`. Kick whichever is loaded, or the upgrade leaves
+    # the previous version serving from a keg that no longer exists.
+    on_macos do
+      run "/bin/sh", args: ["-c", <<~SH], print_stderr: false
+        for label in sh.brew.sourcevault homebrew.mxcl.sourcevault; do
+          /bin/launchctl kickstart -k "gui/$(id -u)/$label" 2>/dev/null
+        done
+        true
+      SH
+    end
+
+    # Generate config + secrets once; never overwritten on upgrade/reinstall.
+    unless_path_exists "sourcevault/sourcevault.env", base: :etc do
+      run "brew-init-env", base: :libexec, writable_paths: ["sourcevault"], writable_base: :etc
+    end
   end
 
   service do
