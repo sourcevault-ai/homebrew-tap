@@ -1,20 +1,20 @@
+# Written by the release workflow of the private source repository, from
+# deploy/homebrew/sourcevault.rb there. An edit made here is overwritten by the
+# next release.
 class Sourcevault < Formula
   desc "Private, local code memory for AI - cited semantic code search"
   # The source repo is private; this tap hosts the release tarballs.
   homepage "https://github.com/sourcevault-ai/homebrew-tap"
-  url "https://github.com/sourcevault-ai/homebrew-tap/releases/download/v1.77.0/sourcevault-v1.77.0.tar.gz"
+  url "https://github.com/sourcevault-ai/homebrew-tap/releases/download/v1.78.0/sourcevault-v1.78.0.tar.gz"
   # From the release asset's .tar.gz.sha256 sidecar (published by the
   # private source repo's release workflow).
-  sha256 "7a2d08418de8edd81b7783c08c22cfb8a12b188bd23b9139fbb508d054133611"
+  sha256 "27c89f7b579f6c7f0ddc7f214cab58d9577a832b8f19f8b026adb25298f2395a"
   license :cannot_represent
 
   depends_on "node@24"
   depends_on "ollama"
-  # No vector database since v1.49: code vectors and git history live in a
-  # SQLite file under the state dir. `sourcevault-ai/tap/chromadb` remains in
-  # this tap for installs that indexed on ChromaDB before v1.49 (their
-  # settings pin it until they run `npm run migrate-vectors -- --to sqlite`),
-  # but it is no longer a dependency of a fresh install.
+  # No vector database: code vectors and git history live in SQLite files under
+  # the state dir.
 
   def install
     # Release tarballs ship dashboard/dist prebuilt; production deps only.
@@ -58,26 +58,15 @@ class Sourcevault < Formula
       cat > "$ENV_FILE.tmp" <<ENV
       # SourceVault configuration — sourced by the sourcevault launcher.
       # Secrets were generated at install time; rotate the dashboard token
-      # from Settings -> Security in the dashboard.
+      # from Access -> Sign-in in the dashboard.
       HOST=127.0.0.1
       PORT=9000
-      AGENT_NAME=sourcevault
 
       REPO_ROOT=#{var}/sourcevault/repos
       SOURCEVAULT_STATE_DIR=#{var}/sourcevault/state
 
-      # Only used by installs whose stores are pinned to ChromaDB (indexed
-      # before v1.49). Fresh installs keep vectors in a local SQLite file.
-      CHROMA_URL=http://127.0.0.1:8000
-      CHROMA_COLLECTION=codebase
-
       OLLAMA_HOST=http://127.0.0.1:11434
       OLLAMA_EMBED_MODEL=nomic-embed-text
-
-      # Unlicensed installs run a 7-day trial capped at one indexed
-      # repository. A license key (Settings -> License in the dashboard)
-      # continues past the trial and raises or removes the cap.
-      SOURCEVAULT_DEFAULT_MAX_REPOS=1
 
       CODE_SEARCH_HMAC_SECRET=$(secret)
       DASHBOARD_TOKEN=$(secret)
@@ -125,7 +114,7 @@ class Sourcevault < Formula
     <<~EOS
       One command finishes the install: it starts the service (which starts
       Ollama), pulls the embedding model and the reasoning model for this
-      machine's RAM (qwen3.5:9b on 16 GB+, qwen3.5:4b on 8-12 GB), checks
+      machine's RAM (qwen3.5:9b with 16 GB or more, qwen3.5:4b with less), checks
       everything, and opens the dashboard already signed in:
         sourcevault setup
 
@@ -139,24 +128,17 @@ class Sourcevault < Formula
       The token itself, for another machine or an API client:
         grep DASHBOARD_TOKEN #{etc}/sourcevault/sourcevault.env
 
-      Upgrading from 1.48 or earlier? Your indexes were built on ChromaDB and
-      stay pinned to it, so keep `brew services start sourcevault-ai/tap/chromadb`
-      running (and do not `brew autoremove` it) until you run
-      `npm run migrate-vectors -- --to sqlite` in #{opt_libexec} and switch
-      the stores under Settings -> Advanced.
-
       Put the dashboard in your Dock:
         sourcevault app
       (or in a browser Chrome/Edge offer "Install app" and Safari has
       File -> Add to Dock)
 
-      Index a repo from the dashboard, or from the terminal:
-        cd #{opt_libexec} && npm run code-repos -- add <git-url>
-        cd #{opt_libexec} && npm run index-codebase -- <repo-name>
+      Add a repository in the dashboard: Repositories -> Add source.
 
-      Includes a 7-day trial with one indexed repository. Enter a license
-      key (Settings -> Plan & licence) to continue past the trial and add more
-      repositories: https://sourcevault.ai
+      Free on one repository: search, file reads and Ask. The first 7 days
+      also include the Gateway (access policy, redaction, audit log). A license
+      keeps the Gateway and removes the limit on repositories; enter the key
+      under Settings -> Plan & license: https://sourcevault.ai/pricing/
     EOS
   end
 
